@@ -1,0 +1,21 @@
+name: Preview documentation
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  # plugdata.org/docs-testing shows this release
+  release:
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    with:
+      tag: docs-testing
+      prerelease: true

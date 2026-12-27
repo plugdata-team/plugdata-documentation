@@ -1,0 +1,27 @@
+name: Develop documentation
+
+on:
+  push:
+    branches: [develop]
+  # After a new develop build of plugdata
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  # plugdata.org/docs-develop shows this release
+  release:
+    if: github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    with:
+      # Not "develop", which git would confuse with the branch
+      tag: docs-develop
+      title: develop
+      prerelease: true
+      plugdata: https://downloads.plugdata.org/plugdata-Ubuntu-24.04-aarch64.tar.xz

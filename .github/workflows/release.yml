@@ -1,0 +1,82 @@
+name: Release
+
+# What a push and the button do: the screenshots, then content/ and reference/ as documentation.tar.gz on the release with the given tag, which is replaced if it exists
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      title:
+        type: string
+      prerelease:
+        type: boolean
+      retake:
+        type: string
+      plugdata:
+        description: Release tag, or the address of a Linux .tar.xz
+        type: string
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The cache of the last run that kept one, on any commit
+      - name: Get the screenshots that were taken before
+        uses: actions/cache/restore@v6
+        with:
+          path: screenshots/cache
+          key: screenshots-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: screenshots-
+
+      - name: Take the screenshots that changed
+        env:
+          RETAKE: ${{ inputs.retake }}
+          PLUGDATA: ${{ inputs.plugdata }}
+        run: |
+          args=()
+          for name in $RETAKE; do args+=(--retake "$name"); done
+          if [[ "$PLUGDATA" == https://* ]]; then
+            curl -fsSLo "$RUNNER_TEMP/plugdata.tar.xz" "$PLUGDATA"
+            PLUGDATA=$RUNNER_TEMP/plugdata.tar.xz
+          fi
+          if [ -n "$PLUGDATA" ]; then args+=(--plugdata "$PLUGDATA"); fi
+          python3 screenshots/screenshot.py screenshots/screenshots.json --parallel "$(nproc)" --cache screenshots/cache "${args[@]}"
+
+      # Also after a failure or a cancellation, so that the next run only takes what this one didn't get to
+      - name: Keep the screenshots for the next run
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: screenshots/cache
+          key: screenshots-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check that the pages have their images
+        run: |
+          missing=0
+          while IFS=: read -r page image; do
+            [ -f "content/$image" ] || { echo "::error file=$page::$page uses $image, which doesn't exist"; missing=1; }
+          done < <(grep -oE '\./images/[^) ]+' content/*.md)
+          exit $missing
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.title || inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          LATEST: ${{ !inputs.prerelease }}
+        run: |
+          tar -czf documentation.tar.gz content reference
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --prerelease="$PRERELEASE" --latest=false --notes ""
+          gh release upload "$TAG" documentation.tar.gz --clobber
+          git push --force origin "HEAD:refs/tags/$TAG"
+          gh release edit "$TAG" --latest="$LATEST" --notes "$GITHUB_REF_NAME at $GITHUB_SHA, published on $(date -u '+%Y-%m-%d %H:%M') UTC."
+
+      - name: Deploy the website
+        env:
+          GH_TOKEN: ${{ secrets.WORKFLOW_PUSH_TOKEN }}
+        run: gh workflow run static.yml --repo plugdata-team/plugdata-website --ref main
