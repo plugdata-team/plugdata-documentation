@@ -1,0 +1,34 @@
+name: Publish documentation
+
+on:
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        description: "Screenshots to take: all, none, or names separated by spaces. The others stay as they are in the release"
+        default: all
+      plugdata:
+        description: plugdata release tag to take them with (empty for the default in screenshot.py)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  # plugdata.org/documentation shows this release
+  release:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    with:
+      tag: documentation
+      screenshots: ${{ inputs.screenshots }}
+      plugdata: ${{ inputs.plugdata }}
+
+  other-branch:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: echo "::error::Only main is published." && exit 1

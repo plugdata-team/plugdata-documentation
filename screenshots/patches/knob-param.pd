@@ -1,0 +1,5 @@
+#N canvas 0 0 450 300 12;
+#X obj 50 20 knob 50 200 8000 1 2000 empty empty #dfdfdf #7c7c7c #000000 1 0 0 0 1 320 0 0 2000 empty empty 0 8 0 0 0 1 0 0 0 0;
+#X obj 90 100 param cutoff;
+#X connect 0 0 1 0;
+#X connect 1 0 0 0;

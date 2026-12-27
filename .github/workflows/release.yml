@@ -1,0 +1,72 @@
+name: Release
+
+# What a push and the button do: the screenshots, then content/ and reference/ as documentation.tar.gz on a release that is replaced every time
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      prerelease:
+        type: boolean
+      screenshots:
+        type: string
+        required: true
+      plugdata:
+        type: string
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the other screenshots from the release that is being replaced
+        if: inputs.screenshots != 'all'
+        run: |
+          curl -fsSL "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/documentation.tar.gz" | tar -xz --skip-old-files content/images/plugdata
+          # Except those that screenshots.json no longer lists
+          keep=$(git ls-files content/images/plugdata; jq -r '.[].out | sub("^\\.\\./"; "") | ., sub("\\.webp$"; "@2x.webp")' screenshots/screenshots.json)
+          for file in content/images/plugdata/*; do grep -qxF "$file" <<< "$keep" || rm -v "$file"; done
+
+      - name: Take screenshots
+        if: inputs.screenshots != 'none'
+        env:
+          SCREENSHOTS: ${{ inputs.screenshots }}
+          PLUGDATA: ${{ inputs.plugdata }}
+        run: |
+          args=()
+          if [ "$SCREENSHOTS" != all ]; then for name in $SCREENSHOTS; do args+=(--only "$name"); done; fi
+          if [ -n "$PLUGDATA" ]; then args+=(--plugdata "$PLUGDATA"); fi
+          python3 screenshots/screenshot.py screenshots/screenshots.json "${args[@]}"
+
+      - name: Check that the pages have their images
+        run: |
+          missing=0
+          while IFS=: read -r page image; do
+            [ -f "content/$image" ] || { echo "::error file=$page::$page uses $image, which doesn't exist"; missing=1; }
+          done < <(grep -oE '\./images/[^) ]+' content/*.md)
+          exit $missing
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          tar -czf documentation.tar.gz content reference
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --prerelease="$PRERELEASE" --notes ""
+          gh release upload "$TAG" documentation.tar.gz --clobber
+          git push --force origin "HEAD:refs/tags/$TAG"
+          gh release edit "$TAG" --notes "$GITHUB_REF_NAME at $GITHUB_SHA, published on $(date -u '+%Y-%m-%d %H:%M') UTC."
+
+      - name: Deploy the website
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            gh workflow run static.yml --repo plugdata-team/plugdata-team.github.io --ref main
+          else
+            echo "There is no WEBSITE_TOKEN secret, so the website doesn't show this release until its \"Deploy static content to Pages\" workflow runs." >> "$GITHUB_STEP_SUMMARY"
+          fi

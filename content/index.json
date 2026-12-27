@@ -1,0 +1,34 @@
+[
+  "index",
+  "using-patches",
+  {
+    "label": "Getting started",
+    "items": [{ "slug": "getting-started", "label": "Installation" }, "audio-setup", "basic-principles"]
+  },
+  {
+    "label": "The interface",
+    "items": [{ "slug": "interface", "label": "Overview" }, "editing-patches", "sidebar", "settings", "shortcuts"]
+  },
+  {
+    "label": "Tutorial",
+    "items": [
+      { "slug": "tutorial", "label": "Overview" },
+      "first-patch",
+      "math-and-timing",
+      "polyphony",
+      "subpatches",
+      "arrays",
+      "building-plugins",
+      "lua",
+      "how-to-continue"
+    ]
+  },
+  "daw",
+  "faq",
+  "troubleshooting",
+  "compiling-patches",
+  "building-from-source",
+  { "label": "Object reference", "link": "/reference/" },
+  "resources",
+  "glossary"
+]
